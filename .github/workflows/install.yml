@@ -1,0 +1,44 @@
+name: Install
+
+# Installs the plugin through its marketplace on a clean runner and runs the installed
+# hooks end to end. PRs install from the checkout; main, the weekly run and manual runs
+# install from GitHub, exactly as users do.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.347
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+
+jobs:
+  install:
+    name: install-smoke
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+      - name: Install from checkout (pull requests)
+        if: github.event_name == 'pull_request'
+        run: scripts/install-smoke.sh "$GITHUB_WORKSPACE"
+      - name: Install from GitHub (main, weekly, manual)
+        if: github.event_name != 'pull_request'
+        run: scripts/install-smoke.sh "$GITHUB_REPOSITORY"
