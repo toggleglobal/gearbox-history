@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Optional Claude Code plugin: opt-in, local, redacted conversation history for Gearbox users.",
-  "engines": { "node": ">=22.5.0" },
-  "bin": { "gearbox-history": "bin/gearbox-history.mjs" },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "bin": {
+    "gearbox-history": "bin/gearbox-history.mjs"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "demo": "node demo/resume-demo.mjs"
-  }
+  },
+  "license": "Apache-2.0"
 }
