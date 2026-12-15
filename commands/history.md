@@ -1,6 +1,6 @@
 ---
-description: Show or manage Gearbox conversation history (status, list, enable, disable, delete, purge)
-argument-hint: "[status|list|show <id>|enable|disable|delete <id>|prune|purge --yes]"
+description: Show or manage Gearbox conversation history (status, list, enable, disable, delete, import, purge)
+argument-hint: "[status|list|show <id>|enable|disable|delete <id>|import [--dry-run]|prune|purge --yes]"
 allowed-tools: Bash(node:*)
 ---
 Run the Gearbox history CLI with the user's arguments and report the result plainly:

@@ -11,6 +11,8 @@
  */
 
 const DECISION_RE = /\b(decid\w*|chose|choose|we('ll| will)|going with|instead of|will use|must|never|always|do not|don't|avoid|should not|shouldn't|requirement|constraint|agreed)\b/i;
+// Narration about the assistant's own next steps is not a decision worth pinning.
+const NARRATION_RE = /^\s*(I'm|I am|I'll|I will|Let me|Now I|I'd|I need to|I've)\b/i;
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'write', 'edit']);
 
 function clip(s, n) {
@@ -45,7 +47,7 @@ export function buildSummary(events, { maxChars = 6000, maxInstructions = 40 } =
       instructions.push({ ts: ev.ts, text: clip(ev.text, 600) });
     } else if (ev.type === 'assistant' && ev.text) {
       for (const sentence of ev.text.split(/(?<=[.!?])\s+|\n+/)) {
-        if (sentence.length > 20 && sentence.length < 400 && DECISION_RE.test(sentence)) {
+        if (sentence.length > 20 && sentence.length < 400 && DECISION_RE.test(sentence) && !NARRATION_RE.test(sentence)) {
           decisions.push(clip(sentence, 300));
         }
       }
