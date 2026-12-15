@@ -1,0 +1,18 @@
+# Approval rules for Claude Approvals in gearbox-history.
+#
+# Claude reviews every pull request (REVIEW.md) but never approves one. Every pull
+# request into `main` needs one person who is not an author. The `main` ruleset also
+# requires a code owner's approval (@toggleglobal/flying-unicorns, .github/CODEOWNERS),
+# so a bot approval can never satisfy it.
+#
+# - Never add `mode: observe`: the check would pass with nobody asked.
+# - Never give a rule `claude: approves` or a seat that admits "bot:claude".
+version: 1
+locals:
+  one_reviewer: { count: 1, from: [humans, "!pr/authors"] }
+rules:
+  - purpose: "Every change takes one reviewer who is a person and not an author. Claude comments only."
+    paths: ["**"]
+    # No person's resolve clears an Important finding: fix it or the reviewer approves over it.
+    findings: { resolution: nobody }
+    verdict: { claude: comments, seats: ["@one_reviewer"] }
