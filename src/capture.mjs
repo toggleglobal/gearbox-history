@@ -6,7 +6,7 @@
  * appended since our last cursor, keep the message-level events we need for
  * restoration and summarisation, redact and truncate them, and store them once.
  */
-import { openSync, readSync, fstatSync, closeSync, existsSync } from 'node:fs';
+import { openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { redactDeep, redactString } from './redact.mjs';
@@ -67,8 +67,14 @@ export function recordToEvents(rec, { maxToolResultChars = 2000, maxEventChars =
 /** Reads complete lines from `file` starting at byte `offset`. */
 export function readAppendedLines(file, offset) {
   // Claude Code writes the transcript asynchronously; on the very first prompt it may not exist yet.
-  if (!existsSync(file)) return { lines: [], nextOffset: offset, reset: false };
-  const fd = openSync(file, 'r');
+  // Open directly and handle ENOENT instead of checking first, which would be a TOCTOU race.
+  let fd;
+  try {
+    fd = openSync(file, 'r');
+  } catch (err) {
+    if (err.code === 'ENOENT') return { lines: [], nextOffset: offset, reset: false };
+    throw err;
+  }
   try {
     const size = fstatSync(fd).size;
     // Transcript was truncated or replaced: start over.
