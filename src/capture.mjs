@@ -10,6 +10,7 @@ import { openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { redactDeep, redactString } from './redact.mjs';
+import { stripInjected } from './sanitize.mjs';
 import { isAllowedTranscript } from './config.mjs';
 
 /** Upper bound per capture so one huge transcript cannot exhaust memory in a hook. */
@@ -30,15 +31,17 @@ export function recordToEvents(rec, { maxToolResultChars = 2000, maxEventChars =
   const cap = (s, n) => (s.length > n ? s.slice(0, n) + `…[+${s.length - n} chars]` : s);
 
   if (typeof content === 'string') {
-    if (content.trim()) out.push({ ...base, type: role, text: cap(redactString(content), maxEventChars) });
+    const clean = role === 'user' ? stripInjected(content) : content;
+    if (clean.trim()) out.push({ ...base, type: role, text: cap(redactString(clean), maxEventChars) });
     return out;
   }
   if (!Array.isArray(content)) return out;
 
   for (const block of content) {
     if (!block || typeof block !== 'object') continue;
-    if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
-      out.push({ ...base, type: role, text: cap(redactString(block.text), maxEventChars) });
+    if (block.type === 'text' && typeof block.text === 'string') {
+      const clean = role === 'user' ? stripInjected(block.text) : block.text;
+      if (clean.trim()) out.push({ ...base, type: role, text: cap(redactString(clean), maxEventChars) });
     } else if (block.type === 'tool_use') {
       out.push({
         ...base,

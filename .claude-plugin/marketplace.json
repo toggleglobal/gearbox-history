@@ -1,14 +1,14 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "gearbox",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Gearbox plugins for Claude Code.",
   "owner": { "name": "Reflexivity" },
   "plugins": [
     {
       "name": "gearbox-history",
       "description": "Opt-in local conversation history for Claude Code: captures sessions, pins instructions through compaction, restores context on /clear.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source": "./",
       "category": "productivity",
       "homepage": "https://github.com/toggleglobal/gearbox-history",
