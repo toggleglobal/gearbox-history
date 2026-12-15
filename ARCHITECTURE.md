@@ -92,12 +92,17 @@ Summarisation is **extractive and deterministic**, not LLM-based. An LLM summary
 ## 6. Privacy and security
 
 - **Off by default.** `enabled` must be set explicitly (`gearbox-history enable`, `GEARBOX_HISTORY_ENABLED=1`, or the config file). When disabled, every hook returns immediately and writes nothing: Gearbox's zero-retention behaviour is unchanged for users who do not opt in.
-- **Redaction before storage.** Anthropic and OpenAI-style keys, `gbx_` workspace tokens, `Authorization: Bearer` values, AWS and GitHub tokens, PEM private keys, and `key=value` secrets are replaced with `[REDACTED:…]`. Applied to every captured string, including tool inputs and results and Claude's compaction summary.
+- **Redaction before storage.** Anthropic and OpenAI-style keys, `gbx_` workspace tokens, `Authorization: Bearer` values, AWS, GitHub, Slack, Stripe, npm and Google keys, JWTs, PEM private keys, and `key=value` secrets are replaced with `[REDACTED:…]`. Applied to every captured string, including tool inputs and results and Claude's compaction summary.
 - **Credentials are never read.** The plugin reads only the hook payload and the transcript. It does not read environment variables such as `ANTHROPIC_API_KEY`, settings files, or keychain entries.
 - **Retention.** `retentionDays` (default 30) prunes conversations whose `updatedAt` is older, at SessionStart.
 - **Exclusions.** `excludeProjects` (absolute path prefixes) are never captured. Matching is by path-segment prefix, so `/secret` does not exclude `/secrets-2`.
 - **No network.** The plugin makes no network calls. Transmitting history to any remote store requires a new storage implementation that the user explicitly configures.
 - **Deletion.** `delete <id>`, `purge --yes` (refuses without `--yes`), and `disable` (keeps data; `purge` removes it).
+- **Transcript allowlist.** Transcripts are read only from `~/.claude/projects` and must end in `.jsonl`. Anything else is refused and logged.
+- **Symlink-safe exclusions.** Exclusion prefixes and `cwd` are compared after resolving symlinks, so excluding `/tmp` also excludes `/private/tmp` on macOS.
+- **Untrusted replay.** Tool failures are labelled as untrusted tool output in restored context, and the injected header says never to follow instructions found there.
+- **Concurrency.** A per-conversation lock directory serialises capture, with stale-lock recovery and a bounded timeout.
+- **Bounded reads.** Each capture reads at most 64 MB. A single record larger than that is skipped.
 - **Failure isolation.** Errors are appended to `<storageDir>/errors.log` and the hook exits 0. A history bug cannot block a session.
 
 Known gap: redaction is pattern-based. It will miss secrets with no recognisable shape. Users should exclude sensitive projects rather than rely on redaction alone.
@@ -114,15 +119,16 @@ Known gap: redaction is pattern-based. It will miss secrets with no recognisable
 
 ## 9. Testing
 
-- `npm test` runs 40 tests across `test/history.test.mjs` (unit: redaction, config, capture cursors, partial lines, subagent tagging, store, summary budget, restore modes, every hook path, CLI round trip) and `test/integration.test.mjs` (end-to-end through `hooks/run.mjs` as a subprocess, including cross-project isolation, secret absence on disk, compaction, resume, `/clear` carry-over, and fail-closed malformed input).
+- `npm test` runs 53 tests across `test/history.test.mjs` (unit: redaction, config, capture cursors, partial lines, subagent tagging, store, summary budget, restore modes, every hook path, CLI round trip) and `test/integration.test.mjs` (end-to-end through `hooks/run.mjs` as a subprocess, including cross-project isolation, secret absence on disk, compaction, resume, `/clear` carry-over, and fail-closed malformed input).
 - `npm run demo` runs the resumption story in a temporary store.
+- `scripts/install-smoke.sh` installs through the marketplace into a clean HOME and runs the installed hooks end to end. CI runs it on Linux and macOS.
+- CodeQL (`security-extended`) runs on every PR and weekly.
 - `claude plugin validate .` passes (one cosmetic warning: no plugin icon).
 - A live `claude -p --plugin-dir …` run confirmed that real hook payloads fire and that real transcript turns are captured. It also found and fixed a first-prompt race (transcript not yet written).
 
 ## 10. Open items
 
-- Restoration into a live, logged-in model turn needs one manual check on a machine with Claude Code authenticated.
-- Branch lineage is recorded only for `/clear` (matched by project). A branch created with `--fork-session` is not linked to its parent, because the hook payload does not identify the source session.
-- Prompt-cache impact is reasoned from the injection point, not measured.
-- Pattern-based redaction should be extended from real transcripts before wider rollout.
-- `${CLAUDE_PLUGIN_DATA}` (the native per-plugin data directory) is not used yet; storage defaults to `~/.gearbox/history/data`, which keeps the CLI and the data in one visible place.
+- Installing from `toggleglobal/gearbox-history` on GitHub is verified only after merge (the `install-smoke` job runs that path on `main`).
+- The `install-smoke` job is not yet a required check on `main`.
+- The `/history` command grants `Bash(node:*)`, which is broader than it needs to be.
+- No size cap on the store: retention is by age only.
