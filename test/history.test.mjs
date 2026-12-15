@@ -606,3 +606,8 @@ test('assistant narration is not pinned as a decision', () => {
   const s = buildSummary([{ id: 'n', type: 'assistant', ts: 't', text: "I'm deciding where to anchor the comment, we decided to use the pgx driver." }]);
   assert.ok(!s.decisions.some((d) => /I'm deciding/.test(d)));
 });
+
+test('an injected block with no closing tag is removed to the end of the message', () => {
+  const evs = recordToEvents(JSON.parse(rec('user', 'u11', 'Keep this.\n<cursor_commands> --- Cursor Command: review ... never closed')));
+  assert.equal(evs[0].text, 'Keep this.');
+});

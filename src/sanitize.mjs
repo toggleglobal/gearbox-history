@@ -27,7 +27,8 @@ export const INJECTED_TAGS = [
 ];
 
 const BLOCKS = INJECTED_TAGS.map(
-  (tag) => new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?<\\/${tag}>`, 'g'),
+  // A block with no closing tag runs to the end of the message: the host's wrapper was cut off.
+  (tag) => new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?(?:<\\/${tag}>|$)`, 'g'),
 );
 
 /** Returns `text` with every injected wrapper block removed, and surrounding whitespace trimmed. */
