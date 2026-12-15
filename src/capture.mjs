@@ -7,7 +7,13 @@
  * restoration and summarisation, redact and truncate them, and store them once.
  */
 import { openSync, readSync, fstatSync, closeSync, existsSync } from 'node:fs';
+import { mkdirSync, rmSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { redactDeep, redactString } from './redact.mjs';
+import { isAllowedTranscript } from './config.mjs';
+
+/** Upper bound per capture so one huge transcript cannot exhaust memory in a hook. */
+export const MAX_READ_BYTES = 64 * 1024 * 1024;
 
 const MAX_SEEN = 20000; // bounded de-dup memory per conversation
 
@@ -67,12 +73,17 @@ export function readAppendedLines(file, offset) {
     const size = fstatSync(fd).size;
     // Transcript was truncated or replaced: start over.
     const start = offset > size ? 0 : offset;
-    const len = size - start;
+    const len = Math.min(size - start, MAX_READ_BYTES);
     if (len <= 0) return { lines: [], nextOffset: start, reset: start !== offset };
     const buf = Buffer.alloc(len);
     readSync(fd, buf, 0, len, start);
     const lastNl = buf.lastIndexOf(0x0a);
-    if (lastNl === -1) return { lines: [], nextOffset: start, reset: start !== offset }; // partial line, wait
+    if (lastNl === -1) {
+      // A full read buffer with no newline means a single record exceeds the cap. Skip it
+      // so capture keeps advancing; a partial line shorter than the cap is retried later.
+      if (len === MAX_READ_BYTES) return { lines: [], nextOffset: start + len, reset: start !== offset };
+      return { lines: [], nextOffset: start, reset: start !== offset };
+    }
     const complete = buf.subarray(0, lastNl + 1).toString('utf8');
     return {
       lines: complete.split('\n').filter(Boolean),
@@ -96,6 +107,46 @@ export function readAppendedLines(file, offset) {
  * @returns {{ appended: number, reset: boolean }}
  */
 export function captureTranscript({ store, cfg, conversationId, transcriptPath, agentId = null }) {
+  if (!isAllowedTranscript(transcriptPath, cfg)) {
+    throw new Error('transcript path outside Claude Code project directory; refusing to read');
+  }
+  return withConversationLock(store, conversationId, () => captureLocked({ store, cfg, conversationId, transcriptPath, agentId }));
+}
+
+/**
+ * Serialises read-modify-write of a conversation's meta and events. Main-thread and
+ * subagent hooks can fire concurrently; without a lock both could read the same cursor
+ * and append duplicate events. Uses an O_EXCL lock directory with stale-lock recovery.
+ */
+export function withConversationLock(store, conversationId, fn, { staleMs = 15000, timeoutMs = 5000 } = {}) {
+  const dir = path.join(store.ensureConversation(conversationId), '.lock');
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      mkdirSync(dir);
+      break;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      try {
+        if (Date.now() - statSync(dir).mtimeMs > staleMs) {
+          rmSync(dir, { recursive: true, force: true }); // holder crashed; reclaim
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() > deadline) throw new Error('conversation lock timeout');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); // synchronous 10 ms back-off
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function captureLocked({ store, cfg, conversationId, transcriptPath, agentId }) {
   const meta = store.readMeta(conversationId);
   if (!meta) throw new Error(`conversation ${conversationId} not initialised`);
   const cursors = meta.cursors || {};

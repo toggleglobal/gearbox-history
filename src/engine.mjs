@@ -17,7 +17,8 @@ import { redactString } from './redact.mjs';
 const SAFE = /^[A-Za-z0-9_.-]{1,200}$/;
 
 export function conversationIdFor(sessionId) {
-  if (!SAFE.test(String(sessionId || ''))) throw new Error('missing or invalid session_id');
+  const s = String(sessionId || '');
+  if (!SAFE.test(s) || s === '.' || s === '..') throw new Error('missing or invalid session_id');
   return String(sessionId);
 }
 

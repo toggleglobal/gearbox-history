@@ -13,6 +13,12 @@ const PATTERNS = [
   // Bearer / Authorization headers
   [/(Authorization:\s*Bearer\s+)[^\s'"]+/gi, '$1[REDACTED]'],
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g, '$1[REDACTED]'],
+  // Slack, Stripe, npm, Google API keys, JWTs
+  [/\bxox[abposr]-[A-Za-z0-9-]{10,}/g, '[REDACTED:slack-token]'],
+  [/\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g, '[REDACTED:stripe-key]'],
+  [/\bnpm_[A-Za-z0-9]{30,}\b/g, '[REDACTED:npm-token]'],
+  [/\bAIza[0-9A-Za-z_-]{35}\b/g, '[REDACTED:google-key]'],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[REDACTED:jwt]'],
   // AWS access key ids
   [/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED:aws-key-id]'],
   // GitHub tokens

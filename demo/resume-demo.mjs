@@ -9,7 +9,7 @@
  *   node demo/resume-demo.mjs
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, appendFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, appendFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,9 @@ const PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home = mkdtempSync(path.join(tmpdir(), 'gbx-demo-'));
 const env = { ...process.env, HOME: home, GEARBOX_HISTORY_ENABLED: '1', GEARBOX_HISTORY_DIR: path.join(home, 'store') };
 const project = '/work/payments-api';
-const transcript = path.join(home, 'session-1.jsonl');
+const projectsDir = path.join(home, '.claude', 'projects', '-work-payments-api');
+mkdirSync(projectsDir, { recursive: true });
+const transcript = path.join(projectsDir, 'session-1.jsonl');
 
 let n = 0;
 const line = (type, content) =>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, appendFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, appendFileSync, rmSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,8 +26,10 @@ test('end-to-end: capture across turns, compaction, resume in a second session, 
     GEARBOX_HISTORY_DIR: path.join(home, 'store'),
     CLAUDE_PLUGIN_ROOT: PLUGIN,
   };
-  const transcript = path.join(home, 'sess-A.jsonl');
-  const other = path.join(home, 'sess-B.jsonl');
+  const projects = path.join(home, '.claude', 'projects', '-work-app');
+  mkdirSync(projects, { recursive: true });
+  const transcript = path.join(projects, 'sess-A.jsonl');
+  const other = path.join(projects, 'sess-B.jsonl');
   writeFileSync(transcript, line('user', 'u1', 'Always use Postgres, never SQLite. My key is sk-ant-api03-SECRETSECRET123'));
   writeFileSync(other, line('user', 'o1', 'Unrelated project: use Rust.'));
 
