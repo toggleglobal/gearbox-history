@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/**
+ * gearbox-history — manage the optional Gearbox conversation-history plugin.
+ *
+ *   gearbox-history enable [--retention-days N] [--exclude /abs/path ...]
+ *   gearbox-history disable
+ *   gearbox-history status
+ *   gearbox-history list
+ *   gearbox-history show <conversationId>     print the context that would be restored
+ *   gearbox-history delete <conversationId>
+ *   gearbox-history prune                     apply retention now
+ *   gearbox-history purge --yes               delete ALL stored history
+ */
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { loadConfig, defaultConfigPath } from '../src/config.mjs';
+import { LocalStore } from '../src/store.mjs';
+import { buildRestoreContext } from '../src/restore.mjs';
+
+export function run(argv, { env = process.env, home, log = console.log } = {}) {
+  const [cmd, ...rest] = argv;
+  const configPath = env.GEARBOX_HISTORY_CONFIG || defaultConfigPath(home);
+
+  const readFileConfig = () => (existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {});
+  const writeFileConfig = (obj) => {
+    mkdirSync(path.dirname(configPath), { recursive: true, mode: 0o700 });
+    writeFileSync(configPath, JSON.stringify(obj, null, 2) + '\n', { mode: 0o600 });
+  };
+
+  switch (cmd) {
+    case 'enable': {
+      const cfg = readFileConfig();
+      cfg.enabled = true;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--retention-days') cfg.retentionDays = Number(rest[++i]);
+        else if (rest[i] === '--exclude') (cfg.excludeProjects ||= []).push(path.resolve(rest[++i]));
+      }
+      writeFileConfig(cfg);
+      log(`History enabled. Config: ${configPath}`);
+      return 0;
+    }
+    case 'disable': {
+      writeFileConfig({ ...readFileConfig(), enabled: false });
+      log('History disabled. Existing data is kept; run `purge --yes` to delete it.');
+      return 0;
+    }
+    case 'status': {
+      const cfg = loadConfig({ env, home });
+      const store = new LocalStore({ root: cfg.storageDir });
+      log(JSON.stringify({
+        enabled: cfg.enabled,
+        storageDir: cfg.storageDir,
+        retentionDays: cfg.retentionDays,
+        excludeProjects: cfg.excludeProjects,
+        conversations: store.listConversations().length,
+        bytes: store.sizeBytes(),
+      }, null, 2));
+      return 0;
+    }
+    case 'list': {
+      const cfg = loadConfig({ env, home });
+      const store = new LocalStore({ root: cfg.storageDir });
+      const rows = store.listConversations().sort((a, b) => String(b.meta.updatedAt).localeCompare(String(a.meta.updatedAt)));
+      for (const { id, meta } of rows) {
+        log(`${id}\t${meta.updatedAt}\t${meta.cwd || '-'}${meta.parentConversationId ? `\t(parent ${meta.parentConversationId})` : ''}`);
+      }
+      return 0;
+    }
+    case 'show': {
+      const cfg = loadConfig({ env, home });
+      const store = new LocalStore({ root: cfg.storageDir });
+      log(buildRestoreContext({ store, cfg, conversationId: rest[0], mode: 'carry' }) || '(nothing stored)');
+      return 0;
+    }
+    case 'delete': {
+      const cfg = loadConfig({ env, home });
+      new LocalStore({ root: cfg.storageDir }).deleteConversation(rest[0]);
+      log(`Deleted ${rest[0]}`);
+      return 0;
+    }
+    case 'prune': {
+      const cfg = loadConfig({ env, home });
+      const removed = new LocalStore({ root: cfg.storageDir }).prune(cfg.retentionDays);
+      log(`Pruned ${removed.length} conversation(s).`);
+      return 0;
+    }
+    case 'purge': {
+      if (!rest.includes('--yes')) {
+        log('Refusing to purge without --yes.');
+        return 1;
+      }
+      const cfg = loadConfig({ env, home });
+      rmSync(path.join(cfg.storageDir, 'conversations'), { recursive: true, force: true });
+      log('All stored history deleted.');
+      return 0;
+    }
+    default:
+      log('usage: gearbox-history <enable|disable|status|list|show|delete|prune|purge>');
+      return cmd ? 1 : 0;
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('gearbox-history.mjs')) {
+  process.exitCode = run(process.argv.slice(2));
+}

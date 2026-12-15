@@ -1,0 +1,8 @@
+{
+  "name": "gearbox-history",
+  "version": "0.1.0",
+  "description": "Optional Gearbox conversation history for Claude Code: captures sessions locally (redacted, opt-in), pins instructions and decisions across compaction, and restores context on resume and /clear. Off until you run `gearbox-history enable`.",
+  "author": { "name": "Reflexivity" },
+  "license": "UNLICENSED",
+  "keywords": ["gearbox", "history", "memory", "compaction", "resume"]
+}
