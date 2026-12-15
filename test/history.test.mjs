@@ -486,3 +486,98 @@ test('tool failures are labelled untrusted in restored context', () => {
   const text = buildRestoreContext({ store, cfg: CFG, conversationId: 'u', mode: 'pin' });
   assert.match(text, /untrusted/);
 });
+
+// ---------- coverage gaps: lock, oversize records, CLI ----------
+
+test('oversized record is skipped so capture keeps advancing', () => {
+  const root = tmp();
+  const file = path.join(root, 't.jsonl');
+  const big = 'y'.repeat(200);
+  writeFileSync(file, big + '\n' + rec('user', 'after', 'small') + '\n');
+  // Cap smaller than the first record: the read is full with no newline, so it is skipped.
+  const first = readAppendedLines(file, 0, 100);
+  assert.equal(first.lines.length, 0);
+  assert.equal(first.nextOffset, 100);
+  const second = readAppendedLines(file, first.nextOffset, 100000);
+  assert.ok(second.lines.some((l) => l.includes('"uuid":"after"')));
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('a partial record shorter than the cap is retried, not skipped', () => {
+  const root = tmp();
+  const file = path.join(root, 't.jsonl');
+  writeFileSync(file, '{"type":"user"');
+  const r = readAppendedLines(file, 0, 1000);
+  assert.equal(r.nextOffset, 0);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('conversation lock serialises work and is released afterwards', async () => {
+  const { withConversationLock } = await import('../src/capture.mjs');
+  const { existsSync: exists } = await import('node:fs');
+  const root = tmp();
+  const store = new LocalStore({ root });
+  const out = withConversationLock(store, 'lk', () => 42);
+  assert.equal(out, 42);
+  assert.equal(exists(path.join(root, 'conversations', 'lk', '.lock')), false);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('conversation lock reclaims a stale lock left by a crashed hook', async () => {
+  const { withConversationLock } = await import('../src/capture.mjs');
+  const { utimesSync, mkdirSync: mk } = await import('node:fs');
+  const root = tmp();
+  const store = new LocalStore({ root });
+  const lock = path.join(store.ensureConversation('st'), '.lock');
+  mk(lock);
+  const old = new Date(Date.now() - 60000);
+  utimesSync(lock, old, old);
+  assert.equal(withConversationLock(store, 'st', () => 'ok', { staleMs: 1000 }), 'ok');
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('conversation lock times out rather than hanging on a live holder', async () => {
+  const { withConversationLock } = await import('../src/capture.mjs');
+  const { mkdirSync: mk } = await import('node:fs');
+  const root = tmp();
+  const store = new LocalStore({ root });
+  mk(path.join(store.ensureConversation('busy'), '.lock'));
+  assert.throws(() => withConversationLock(store, 'busy', () => 'never', { staleMs: 60000, timeoutMs: 50 }), /lock timeout/);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('CLI: disable, show, delete, prune and unknown commands', async () => {
+  const { run } = await import('../bin/gearbox-history.mjs');
+  const home = tmp();
+  const env = { GEARBOX_HISTORY_CONFIG: path.join(home, 'cfg.json'), GEARBOX_HISTORY_DIR: path.join(home, 'data') };
+  const lines = [];
+  const log = (s) => lines.push(String(s));
+  run(['enable'], { env, home, log });
+  assert.equal(JSON.parse(readFileSync(env.GEARBOX_HISTORY_CONFIG, 'utf8')).enabled, true);
+  const store = new LocalStore({ root: env.GEARBOX_HISTORY_DIR });
+  store.appendEvents('c1', [{ id: '1', type: 'user', ts: 't', text: 'Keep tests green.' }]);
+  store.writeMeta('c1', { conversationId: 'c1', updatedAt: new Date().toISOString(), cwd: '/p', cursors: {} });
+  run(['show', 'c1'], { env, home, log });
+  assert.match(lines.at(-1), /Keep tests green/);
+  assert.equal(run(['prune'], { env, home, log }), 0);
+  run(['delete', 'c1'], { env, home, log });
+  assert.equal(store.readMeta('c1'), null);
+  assert.equal(run(['disable'], { env, home, log }), 0);
+  assert.equal(JSON.parse(readFileSync(env.GEARBOX_HISTORY_CONFIG, 'utf8')).enabled, false);
+  assert.equal(run(['nonsense'], { env, home, log }), 1);
+  assert.equal(run([], { env, home, log }), 0);
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('plugin manifest, hooks and slash command are well-formed', () => {
+  const plugin = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const manifest = JSON.parse(readFileSync(path.join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(manifest.name, 'gearbox-history');
+  assert.match(manifest.license, /^Apache-2\.0$/);
+  const hooks = JSON.parse(readFileSync(path.join(plugin, 'hooks', 'hooks.json'), 'utf8')).hooks;
+  for (const ev of ['SessionStart', 'UserPromptSubmit', 'Stop', 'SubagentStop', 'PreCompact', 'PostCompact', 'SessionEnd']) {
+    const cmd = hooks[ev]?.[0]?.hooks?.[0]?.command;
+    assert.ok(cmd && cmd.includes('${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs'), `${ev} must invoke run.mjs`);
+  }
+  assert.match(readFileSync(path.join(plugin, 'commands', 'history.md'), 'utf8'), /^---/);
+});

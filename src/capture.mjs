@@ -65,7 +65,7 @@ export function recordToEvents(rec, { maxToolResultChars = 2000, maxEventChars =
 }
 
 /** Reads complete lines from `file` starting at byte `offset`. */
-export function readAppendedLines(file, offset) {
+export function readAppendedLines(file, offset, maxReadBytes = MAX_READ_BYTES) {
   // Claude Code writes the transcript asynchronously; on the very first prompt it may not exist yet.
   // Open directly and handle ENOENT instead of checking first, which would be a TOCTOU race.
   let fd;
@@ -79,7 +79,7 @@ export function readAppendedLines(file, offset) {
     const size = fstatSync(fd).size;
     // Transcript was truncated or replaced: start over.
     const start = offset > size ? 0 : offset;
-    const len = Math.min(size - start, MAX_READ_BYTES);
+    const len = Math.min(size - start, maxReadBytes);
     if (len <= 0) return { lines: [], nextOffset: start, reset: start !== offset };
     const buf = Buffer.alloc(len);
     readSync(fd, buf, 0, len, start);
@@ -87,7 +87,7 @@ export function readAppendedLines(file, offset) {
     if (lastNl === -1) {
       // A full read buffer with no newline means a single record exceeds the cap. Skip it
       // so capture keeps advancing; a partial line shorter than the cap is retried later.
-      if (len === MAX_READ_BYTES) return { lines: [], nextOffset: start + len, reset: start !== offset };
+      if (len === maxReadBytes) return { lines: [], nextOffset: start + len, reset: start !== offset };
       return { lines: [], nextOffset: start, reset: start !== offset };
     }
     const complete = buf.subarray(0, lastNl + 1).toString('utf8');
