@@ -21,6 +21,17 @@ Then, inside Claude Code:
 
 Work as usual. History is captured in the background. `/history status`, `/history list`, `/history show <id>`, `/history delete <id>`, `/history disable` and `/history purge --yes` manage it.
 
+### Import past sessions
+
+History normally starts from the sessions you run after enabling it. To backfill the Claude Code sessions already on your machine:
+
+```
+/history import --dry-run
+/history import
+```
+
+The import reads `~/.claude/projects` through the same path as live capture: injected blocks are stripped, secrets are redacted, excluded projects and sessions older than `retentionDays` are skipped, and running it twice adds nothing. Subagent transcripts are not imported.
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for design, native API limitations and the privacy model. Developer tests: `npm test`, demo: `npm run demo`, marketplace install check: `scripts/install-smoke.sh`.
 
 ## Privacy

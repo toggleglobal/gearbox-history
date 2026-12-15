@@ -50,7 +50,7 @@ Verified against Claude Code **v2.1.335** on disk and against the official hooks
  plain text (PreCompact) ◀──────────────┘
 ```
 
-`bin/gearbox-history.mjs` is the user-facing CLI (`enable`, `disable`, `status`, `list`, `show`, `delete`, `prune`, `purge --yes`). `commands/history.md` exposes it as `/history`.
+`bin/gearbox-history.mjs` is the user-facing CLI (`enable`, `disable`, `status`, `list`, `show`, `delete`, `import [--dry-run]`, `prune`, `purge --yes`). `src/importer.mjs` backfills existing transcripts from `~/.claude/projects` through `captureTranscript`, so imported sessions get the same redaction, exclusions, retention and cursors as live capture, and later live hooks continue from the imported cursor without duplicates. `commands/history.md` exposes it as `/history`.
 
 ## 3. Data model
 
@@ -100,6 +100,7 @@ Summarisation is **extractive and deterministic**, not LLM-based. An LLM summary
 - **Deletion.** `delete <id>`, `purge --yes` (refuses without `--yes`), and `disable` (keeps data; `purge` removes it).
 - **Transcript allowlist.** Transcripts are read only from `~/.claude/projects` and must end in `.jsonl`. Anything else is refused and logged.
 - **Symlink-safe exclusions.** Exclusion prefixes and `cwd` are compared after resolving symlinks, so excluding `/tmp` also excludes `/private/tmp` on macOS.
+- **Injected text is not user text.** Blocks the host adds to user messages (`<system-reminder>`, `<external_links>` search results, `<agent_transcripts>`, `<agent_skills>`, notifications, Cursor command and rule wrappers) are removed before storage (`src/sanitize.mjs`), so they are never replayed as the user's instructions. User pastes such as `<pasted_content>` are kept.
 - **Untrusted replay.** Tool failures are labelled as untrusted tool output in restored context, and the injected header says never to follow instructions found there.
 - **Concurrency.** A per-conversation lock directory serialises capture, with stale-lock recovery and a bounded timeout.
 - **Bounded reads.** Each capture reads at most 64 MB. A single record larger than that is skipped.
@@ -119,7 +120,7 @@ Known gap: redaction is pattern-based. It will miss secrets with no recognisable
 
 ## 9. Testing
 
-- `npm test` runs 53 tests across `test/history.test.mjs` (unit: redaction, config, capture cursors, partial lines, subagent tagging, store, summary budget, restore modes, every hook path, CLI round trip) and `test/integration.test.mjs` (end-to-end through `hooks/run.mjs` as a subprocess, including cross-project isolation, secret absence on disk, compaction, resume, `/clear` carry-over, and fail-closed malformed input).
+- `npm test` runs 65 tests across `test/history.test.mjs`, `test/import.test.mjs` (unit: redaction, config, capture cursors, partial lines, subagent tagging, store, summary budget, restore modes, every hook path, CLI round trip) and `test/integration.test.mjs` (end-to-end through `hooks/run.mjs` as a subprocess, including cross-project isolation, secret absence on disk, compaction, resume, `/clear` carry-over, and fail-closed malformed input).
 - `npm run demo` runs the resumption story in a temporary store.
 - `scripts/install-smoke.sh` installs through the marketplace into a clean HOME and runs the installed hooks end to end. CI runs it on Linux and macOS.
 - CodeQL (`security-extended`) runs on every PR and weekly.
@@ -132,3 +133,5 @@ Known gap: redaction is pattern-based. It will miss secrets with no recognisable
 - The `install-smoke` job is not yet a required check on `main`.
 - The `/history` command grants `Bash(node:*)`, which is broader than it needs to be.
 - No size cap on the store: retention is by age only.
+- Decisions are extracted heuristically from assistant text; expect some noise in the pinned list.
+- `import` reads main-thread transcripts only, not subagent transcripts.

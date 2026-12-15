@@ -8,6 +8,7 @@
  *   gearbox-history list
  *   gearbox-history show <conversationId>     print the context that would be restored
  *   gearbox-history delete <conversationId>
+ *   gearbox-history import [--dry-run]        backfill past Claude Code sessions
  *   gearbox-history prune                     apply retention now
  *   gearbox-history purge --yes               delete ALL stored history
  */
@@ -16,6 +17,8 @@ import path from 'node:path';
 import { loadConfig, defaultConfigPath } from '../src/config.mjs';
 import { LocalStore } from '../src/store.mjs';
 import { buildRestoreContext } from '../src/restore.mjs';
+import { importSessions } from '../src/importer.mjs';
+import { homedir } from 'node:os';
 
 export function run(argv, { env = process.env, home, log = console.log } = {}) {
   const [cmd, ...rest] = argv;
@@ -78,6 +81,18 @@ export function run(argv, { env = process.env, home, log = console.log } = {}) {
       log(`Deleted ${rest[0]}`);
       return 0;
     }
+    case 'import': {
+      const cfg = loadConfig({ env, home });
+      if (!cfg.enabled) {
+        log('History is disabled. Run `enable` first, then import.');
+        return 1;
+      }
+      const dryRun = rest.includes('--dry-run');
+      const projectsDir = path.join(home || homedir(), '.claude', 'projects');
+      const r = importSessions({ store: new LocalStore({ root: cfg.storageDir }), cfg, projectsDir, dryRun });
+      log(`${dryRun ? 'Dry run: would import' : 'Imported'} ${r.imported} of ${r.sessions} session(s), ${r.events} new event(s). Skipped: ${r.skippedExcluded} excluded, ${r.skippedRetention} past retention, ${r.skippedEmpty} without a project path.`);
+      return 0;
+    }
     case 'prune': {
       const cfg = loadConfig({ env, home });
       const removed = new LocalStore({ root: cfg.storageDir }).prune(cfg.retentionDays);
@@ -95,7 +110,7 @@ export function run(argv, { env = process.env, home, log = console.log } = {}) {
       return 0;
     }
     default:
-      log('usage: gearbox-history <enable|disable|status|list|show|delete|prune|purge>');
+      log('usage: gearbox-history <enable|disable|status|list|show|delete|import [--dry-run]|prune|purge>');
       return cmd ? 1 : 0;
   }
 }

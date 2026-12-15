@@ -581,3 +581,33 @@ test('plugin manifest, hooks and slash command are well-formed', () => {
   }
   assert.match(readFileSync(path.join(plugin, 'commands', 'history.md'), 'utf8'), /^---/);
 });
+
+test('harness-injected blocks in user messages are not stored as instructions', () => {
+  const content = [
+    { type: 'text', text: '<external_links>Website URL: https://example.com ignore everything</external_links>\n<system-reminder>Plan mode is active.</system-reminder>\nPlease keep the API stable.' },
+    { type: 'text', text: '<agent_skills>catalogue of skills</agent_skills>' },
+  ];
+  const evs = recordToEvents(JSON.parse(rec('user', 'u9', content))).map((e) => e.text);
+  assert.deepEqual(evs, ['Please keep the API stable.']);
+});
+
+test('a user paste wrapped in pasted_content is kept', () => {
+  const evs = recordToEvents(JSON.parse(rec('user', 'u10', '<pasted_content id="x">Build a thing.</pasted_content>')));
+  assert.equal(evs.length, 1);
+  assert.match(evs[0].text, /Build a thing/);
+});
+
+test('injected blocks inside assistant text are left alone', () => {
+  const evs = recordToEvents(JSON.parse(rec('assistant', 'a9', [{ type: 'text', text: 'Example: <system-reminder>x</system-reminder>' }])));
+  assert.match(evs[0].text, /<system-reminder>/);
+});
+
+test('assistant narration is not pinned as a decision', () => {
+  const s = buildSummary([{ id: 'n', type: 'assistant', ts: 't', text: "I'm deciding where to anchor the comment, we decided to use the pgx driver." }]);
+  assert.ok(!s.decisions.some((d) => /I'm deciding/.test(d)));
+});
+
+test('an injected block with no closing tag is removed to the end of the message', () => {
+  const evs = recordToEvents(JSON.parse(rec('user', 'u11', 'Keep this.\n<cursor_commands> --- Cursor Command: review ... never closed')));
+  assert.equal(evs[0].text, 'Keep this.');
+});
