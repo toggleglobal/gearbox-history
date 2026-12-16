@@ -17,6 +17,17 @@ Then, inside Claude Code:
 /history enable
 ```
 
+## Update
+
+Claude Code keeps an installed plugin on its version until you update it, even after the marketplace has a newer release. `/history status` shows the installed version. To update:
+
+```bash
+claude plugin marketplace update gearbox
+claude plugin update gearbox-history@gearbox
+```
+
+Then restart Claude Code. If `/history <command>` answers `unknown command`, your installed version predates that command; update as above.
+
 ## Use
 
 Work as usual. History is captured in the background. `/history status`, `/history list`, `/history show <id>`, `/history delete <id>`, `/history disable` and `/history purge --yes` manage it.

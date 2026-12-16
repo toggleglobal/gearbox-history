@@ -19,6 +19,20 @@ import { LocalStore } from '../src/store.mjs';
 import { buildRestoreContext } from '../src/restore.mjs';
 import { importSessions } from '../src/importer.mjs';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const USAGE = 'usage: gearbox-history <enable|disable|status|list|show|delete|import [--dry-run]|prune|purge>';
+const UPDATE_COMMAND = 'claude plugin update gearbox-history@gearbox';
+
+/** The installed plugin version, read from the plugin manifest next to this script. */
+export function pluginVersion() {
+  try {
+    const manifest = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.claude-plugin', 'plugin.json');
+    return JSON.parse(readFileSync(manifest, 'utf8')).version || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 export function run(argv, { env = process.env, home, log = console.log } = {}) {
   const [cmd, ...rest] = argv;
@@ -51,6 +65,7 @@ export function run(argv, { env = process.env, home, log = console.log } = {}) {
       const cfg = loadConfig({ env, home });
       const store = new LocalStore({ root: cfg.storageDir });
       log(JSON.stringify({
+        version: pluginVersion(),
         enabled: cfg.enabled,
         storageDir: cfg.storageDir,
         retentionDays: cfg.retentionDays,
@@ -110,8 +125,16 @@ export function run(argv, { env = process.env, home, log = console.log } = {}) {
       return 0;
     }
     default:
-      log('usage: gearbox-history <enable|disable|status|list|show|delete|import [--dry-run]|prune|purge>');
-      return cmd ? 1 : 0;
+      if (!cmd) {
+        log(USAGE);
+        return 0;
+      }
+      // An unknown command is most often one added in a newer release: Claude Code keeps an
+      // installed plugin on its version until it is updated explicitly, so say how.
+      log(`gearbox-history ${pluginVersion()}: unknown command "${cmd}".`);
+      log(USAGE);
+      log(`If "${cmd}" is in a newer release, update the plugin and restart Claude Code: ${UPDATE_COMMAND}`);
+      return 1;
   }
 }
 
