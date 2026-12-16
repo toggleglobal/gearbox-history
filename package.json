@@ -1,6 +1,6 @@
 {
   "name": "gearbox-history",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Optional Claude Code plugin: opt-in, local, redacted conversation history for Gearbox users.",

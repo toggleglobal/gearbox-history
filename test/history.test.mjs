@@ -409,6 +409,7 @@ test('CLI enable/status/list/delete/purge round trip', async () => {
   run(['status'], { env, home, log });
   const status = JSON.parse(lines.at(-1));
   assert.equal(status.enabled, true);
+  assert.equal(status.version, JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version);
   assert.equal(status.retentionDays, 14);
   assert.equal(status.conversations, 1);
   run(['list'], { env, home, log });
@@ -610,4 +611,22 @@ test('assistant narration is not pinned as a decision', () => {
 test('an injected block with no closing tag is removed to the end of the message', () => {
   const evs = recordToEvents(JSON.parse(rec('user', 'u11', 'Keep this.\n<cursor_commands> --- Cursor Command: review ... never closed')));
   assert.equal(evs[0].text, 'Keep this.');
+});
+
+test('CLI unknown command names it, shows the version and how to update', async () => {
+  const { run, pluginVersion } = await import('../bin/gearbox-history.mjs');
+  const home = tmp();
+  const env = { GEARBOX_HISTORY_CONFIG: path.join(home, 'cfg.json'), GEARBOX_HISTORY_DIR: path.join(home, 'data') };
+  const lines = [];
+  const log = (s) => lines.push(String(s));
+  assert.equal(run(['frobnicate'], { env, home, log }), 1);
+  const out = lines.join('\n');
+  assert.match(out, /unknown command "frobnicate"/);
+  assert.ok(out.includes(pluginVersion()));
+  assert.notEqual(pluginVersion(), 'unknown');
+  assert.match(out, /claude plugin update gearbox-history@gearbox/);
+  lines.length = 0;
+  assert.equal(run([], { env, home, log }), 0);
+  assert.match(lines.join('\n'), /^usage:/);
+  rmSync(home, { recursive: true, force: true });
 });
